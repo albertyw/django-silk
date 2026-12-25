@@ -1,10 +1,11 @@
 import calendar
 import random
+import warnings
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 from math import floor
 
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone as django_timezone
 
 from silk import models
@@ -210,6 +211,36 @@ class TestRequestBeforeDateFilter(TestCase):
     def test_str_other_day(self):
         f = BeforeDateFilter('2020/01/02 13:45')
         self.assertEqual(str(f), '<2020.01.02 13:45.000')
+
+
+class TestDateFilterTimezone(TestCase):
+    """Date filters built from user-entered strings must respect USE_TZ."""
+
+    date_string = '2026/12/21 13:45'
+
+    def test_string_is_made_aware_in_current_timezone(self):
+        expected = datetime(2026, 12, 21, 13, 45)
+        with django_timezone.override('Asia/Tokyo'):
+            for filter_class in (AfterDateFilter, BeforeDateFilter):
+                with self.subTest(filter_class=filter_class.__name__):
+                    value = filter_class(self.date_string).value
+                    self.assertTrue(django_timezone.is_aware(value))
+                    self.assertEqual(value, django_timezone.make_aware(expected))
+
+    def test_filtering_emits_no_naive_datetime_warning(self):
+        for filter_class in (AfterDateFilter, BeforeDateFilter):
+            with self.subTest(filter_class=filter_class.__name__):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error', RuntimeWarning)
+                    list(models.Request.objects.filter(filter_class(self.date_string)))
+
+    @override_settings(USE_TZ=False)
+    def test_string_stays_naive_when_use_tz_is_false(self):
+        for filter_class in (AfterDateFilter, BeforeDateFilter):
+            with self.subTest(filter_class=filter_class.__name__):
+                value = filter_class(self.date_string).value
+                self.assertTrue(django_timezone.is_naive(value))
+                self.assertEqual(value, datetime(2026, 12, 21, 13, 45))
 
 
 class TestProfileFilters(TestCase):

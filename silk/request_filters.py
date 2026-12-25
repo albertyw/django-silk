@@ -4,6 +4,7 @@ Django queryset filters used by the requests view
 import logging
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
@@ -78,6 +79,8 @@ def _parse(dt, fmt):
             raise FilterValidationError('Must be a datetime object')
     except ValueError as e:
         raise FilterValidationError(e)
+    if settings.USE_TZ and timezone.is_naive(dt):
+        dt = timezone.make_aware(dt)
     return dt
 
 
