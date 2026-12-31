@@ -8,6 +8,7 @@ from uuid import UUID
 
 from django.core.exceptions import RequestDataTooBig
 from django.urls import Resolver404, resolve
+from django.utils.http import parse_header_parameters
 
 from silk import models
 from silk.collector import DataCollector
@@ -36,18 +37,11 @@ class DefaultEncoder(json.JSONEncoder):
 
 def _parse_content_type(content_type):
     """best efforts on pulling out the content type and encoding from content-type header"""
-    char_set = None
-    if content_type.strip():
-        splt = content_type.split(';')
-        content_type = splt[0].strip().lower()
-        try:
-            raw_char_set = splt[1].strip()
-            key, char_set = raw_char_set.split('=')
-            if key != 'charset':
-                char_set = None
-        except (IndexError, ValueError):
-            pass
-    return content_type, char_set
+    try:
+        content_type, params = parse_header_parameters(content_type)
+    except ValueError:  # Malformed or too long
+        return content_type.split(';')[0].strip().lower(), None
+    return content_type, params.get('charset')
 
 
 def _is_json(content_type):

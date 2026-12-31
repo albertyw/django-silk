@@ -80,6 +80,30 @@ class TestEncodingForRequests(TestCase):
         self.assertDictEqual(json.loads(body), d)
         self.assertEqual(raw_body, raw_body)
 
+    def test_charset_parameter(self):
+        """The charset can follow other parameters, and its name is case-insensitive"""
+        for content_type in (
+            'text/plain; charset=latin-1',
+            'text/plain; Charset=latin-1',
+            'text/plain; charset="latin-1"',
+            'text/plain; format=flowed; charset=latin-1',
+        ):
+            with self.subTest(content_type=content_type):
+                mock_request = Mock()
+                mock_request.headers = {HTTP_CONTENT_TYPE: content_type}
+                mock_request.body = 'café'.encode('latin-1')
+                body, raw_body = RequestModelFactory(mock_request).body()
+                self.assertEqual(raw_body, 'café')
+
+    def test_malformed_content_type(self):
+        """A header that Django refuses to parse must not break the request"""
+        mock_request = Mock()
+        mock_request.headers = {HTTP_CONTENT_TYPE: "Application/JSON; charset*=unknown''x"}
+        mock_request.body = b'{"x": 1}'
+        body, raw_body = RequestModelFactory(mock_request).body()
+        self.assertDictEqual(json.loads(body), {'x': 1})
+        self.assertDictEqual(json.loads(raw_body), {'x': 1})
+
 
 class TestEncodingForResponse(TestCase):
     """
