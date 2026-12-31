@@ -77,6 +77,8 @@ INSTALLED_APPS = (
 
 **Note:** If you are using `django.middleware.gzip.GZipMiddleware`, place that **before** `silk.middleware.SilkyMiddleware`, otherwise you will get an encoding error.
 
+**Note:** If you turn on [binary profiles](#profiling), set `SILKY_PYTHON_PROFILER_RESULT_PATH` to a directory used only by Silk. By default they are saved in `MEDIA_ROOT`, together with your users' uploads.
+
 If you want to use custom middleware, for example you developed the subclass of `silk.middleware.SilkyMiddleware`, so you can use this combination of settings:
 
 ```python
@@ -205,6 +207,8 @@ The default storage class is `silk.storage.ProfilerResultStorage`, and when usin
 # If this is not set, MEDIA_ROOT will be used.
 SILKY_PYTHON_PROFILER_RESULT_PATH = '/path/to/profiles/'
 ```
+
+Use a directory that holds nothing else and that your web server doesn't serve. If you change the path later, Silk can no longer open the profiles it saved before.
 
 A download button will become available with a binary `.prof` file for every request. This file can be used for further analysis using [snakeviz](https://github.com/jiffyclub/snakeviz) or other cProfile tools
 

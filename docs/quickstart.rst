@@ -35,6 +35,12 @@ Add the following to your ``settings.py``:
 	    'silk.apps.SilkAppConfig'
 	]
 
+.. note::
+
+    If you turn on binary profiles (``SILKY_PYTHON_PROFILER_BINARY``), also set ``SILKY_PYTHON_PROFILER_RESULT_PATH`` to
+    an existing directory that is used only by Silk and that your web server doesn't serve. By default they are saved in
+    ``MEDIA_ROOT``, together with your users' uploads.
+
 Add the following to your ``urls.py``:
 
 .. code-block:: python
