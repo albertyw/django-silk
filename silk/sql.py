@@ -121,6 +121,9 @@ def execute_sql(self, *args, **kwargs):
                 # original error (#672). Failed queries are still recorded, without analysis.
                 if query_succeeded:
                     query_dict['analysis'] = _explain_query(self.connection, q, params)
+                else:
+                    # The driver may have refused text that cannot be saved either
+                    query_dict['query'] = sql_query.replace('\x00', '\ufffd').encode(errors='replace').decode()
                 DataCollector().register_query(query_dict)
             else:
                 DataCollector().register_silk_query(query_dict)

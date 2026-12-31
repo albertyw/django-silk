@@ -256,3 +256,13 @@ class TestFailedQuery(BaseTestCase):
         self.assertEqual(1, len(DataCollector().queries))
         query = list(DataCollector().queries.values())[0]
         self.assertIsNone(query.get('analysis'))
+
+    def test_text_refused_by_the_driver_can_be_saved(self):
+        self.sql.as_sql.return_value = (_simple_mock_query_sql, ('a\x00b\ud800c',))
+        self.sql._execute_sql.side_effect = ValueError('refused')
+        with self.assertRaisesMessage(ValueError, 'refused'):
+            execute_sql(self.sql)
+        DataCollector().finalise()
+        self.assertEqual(
+            SQLQuery.objects.get().query, 'SELECT * FROM table_name WHERE column1 = a\ufffdb?c'
+        )
