@@ -86,6 +86,23 @@ class MaskSensitiveDataInResponseTest(TestCase):
             self.assertEqual(parsed['prefixed-secret-suffix'], CLEANSED)
             self.assertEqual(parsed['api_token'], CLEANSED)
 
+    def test_masks_all_json_content_types(self):
+        SilkyConfig().SILKY_MASK_RESPONSE_BODY = True
+        for content_type in ('application/vnd.api+json', 'application/problem+json; charset=UTF-8', 'Application/JSON'):
+            with self.subTest(content_type=content_type):
+                response = _make_mock_response(b'{"x": "public", "token": "hidden"}', content_type=content_type)
+                silky_response = self._build_factory(response).construct_response_model()
+                raw_decoded = base64.b64decode(silky_response.raw_body).decode('utf-8')
+                for serialized in (silky_response.body, raw_decoded):
+                    self.assertEqual(json.loads(serialized), {'x': 'public', 'token': CLEANSED})
+                silky_response.delete()
+
+                response = _make_mock_response(b'{"token": "hidden"', content_type=content_type)
+                with self.assertLogs('silk.model_factory', level='WARNING'):
+                    body, content = self._build_factory(response).body()
+                self.assertEqual(body, '')
+                self.assertEqual(content, 'Raw body not parseable.')
+
     def test_masks_nested_and_batched_json_responses(self):
         SilkyConfig().SILKY_MASK_RESPONSE_BODY = True
         payload = [

@@ -21,7 +21,6 @@ content_types_js = ['application/javascript',
                     'application/x-javascript',
                     'text/javascript',
                     'text/x-javascript']
-content_types_parseable = content_types_json + content_types_js
 multipart_form = 'multipart/form-data'
 content_type_form = [multipart_form,
                      'application/x-www-form-urlencoded']
@@ -40,7 +39,7 @@ def _parse_content_type(content_type):
     char_set = None
     if content_type.strip():
         splt = content_type.split(';')
-        content_type = splt[0]
+        content_type = splt[0].strip().lower()
         try:
             raw_char_set = splt[1].strip()
             key, char_set = raw_char_set.split('=')
@@ -49,6 +48,10 @@ def _parse_content_type(content_type):
         except (IndexError, ValueError):
             pass
     return content_type, char_set
+
+
+def _is_json(content_type):
+    return content_type in content_types_json or content_type.endswith('+json')
 
 
 CLEANSED_SUBSTITUTE = '********************'
@@ -145,7 +148,7 @@ class RequestModelFactory:
             body = self.request.POST
             body = json.dumps(dict(body), sort_keys=True, indent=4
                               , ensure_ascii=SilkyConfig().SILKY_JSON_ENSURE_ASCII)
-        elif content_type in content_types_parseable:
+        elif _is_json(content_type) or content_type in content_types_js:
             try:
                 body = json.dumps(json.loads(raw_body), sort_keys=True, indent=4
                                   , ensure_ascii=SilkyConfig().SILKY_JSON_ENSURE_ASCII)
@@ -295,12 +298,12 @@ class ResponseModelFactory:
                             'Size of %d for %s is less than %d so saving response body'
                             % (size, self.request.path, max_body_size)
                         )
-            if content and content_type in content_types_parseable:
+            if content and (_is_json(content_type) or content_type in content_types_js):
                 # TODO: Perhaps theres a way to format the JSON without parsing it?
                 try:
                     parsed = json.loads(content)
                 except (TypeError, ValueError):
-                    if content_type in content_types_json:
+                    if _is_json(content_type):
                         Logger.warning(
                             'Response to request with pk %s has content type %s but was unable to parse it'
                             % (self.request.pk, content_type)

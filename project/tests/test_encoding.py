@@ -234,3 +234,37 @@ class TestJavaScriptContentTypeRequest(TestCase):
         factory = RequestModelFactory(mock)
         body, raw_body = factory.body()
         self.assertDictEqual(json.loads(body), d)
+
+
+class TestJSONContentTypes(TestCase):
+    """Types with a +json suffix are JSON, and content types are case-insensitive"""
+
+    content_types = [
+        'application/vnd.api+json',
+        'application/problem+json; charset=UTF-8',
+        'Application/JSON',
+        'application/json ; charset=UTF-8',
+    ]
+
+    def test_request(self):
+        d = {'x': '语'}
+        for content_type in self.content_types:
+            with self.subTest(content_type=content_type):
+                mock = Mock()
+                mock.headers = {HTTP_CONTENT_TYPE: content_type}
+                mock.body = json.dumps(d).encode('UTF-8')
+                body, raw_body = RequestModelFactory(mock).body()
+                self.assertDictEqual(json.loads(body), d)
+                self.assertDictEqual(json.loads(raw_body), d)
+
+    def test_response(self):
+        d = {'x': '语'}
+        for content_type in self.content_types:
+            with self.subTest(content_type=content_type):
+                mock = Mock()
+                mock.headers = {HTTP_CONTENT_TYPE: content_type}
+                mock.content = json.dumps(d).encode('UTF-8')
+                mock.get = mock.headers.get
+                body, content = ResponseModelFactory(mock).body()
+                self.assertDictEqual(json.loads(body), d)
+                self.assertEqual(content, mock.content)
