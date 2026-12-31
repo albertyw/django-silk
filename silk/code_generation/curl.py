@@ -25,7 +25,8 @@ def _curl_process_params(body, content_type, query_params):
         except TypeError:
             pass
         query_params = '?' + str(query_params)
-    if 'json' in content_type or 'javascript' in content_type:
+    media_type = content_type.lower()
+    if 'json' in media_type or 'javascript' in media_type:
         if isinstance(body, (dict, list)):
             body = json.dumps(body)
         modifier = '--data-raw'
@@ -33,7 +34,7 @@ def _curl_process_params(body, content_type, query_params):
     # for multipart vs x-www-form-urlencoded
     # x-www-form-urlencoded is same way as browser,
     # multipart is RFC 2388 which allows file uploads.
-    elif 'multipart' in content_type or 'x-www-form-urlencoded' in content_type:
+    elif 'multipart' in media_type or 'x-www-form-urlencoded' in media_type:
         try:
             body = ' '.join([f'{k}={v}' for k, v in body.items()])
         except AttributeError:

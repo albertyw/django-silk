@@ -147,3 +147,20 @@ class TestCodeGenCurl(TestCase):
                 result_words = shlex.split(result)
 
                 self.assertEqual(result_words[-3:-1], expected)
+
+    def test_content_type_is_case_insensitive(self):
+        for content_type, body, expected in [
+            ("Application/JSON", {"a": True}, ['-H', 'content-type: Application/JSON', '--data-raw', '{"a": true}']),
+            ("Application/X-WWW-Form-Urlencoded", {"a": "b"}, ['--form-string', 'a=b']),
+        ]:
+            with self.subTest(content_type=content_type):
+                result = curl_cmd(
+                    url="https://example.org/alpha/beta",
+                    method="POST",
+                    body=body,
+                    content_type=content_type,
+                )
+
+                self.assertEqual(shlex.split(result), [
+                    'curl', '-X', 'POST', *expected, 'https://example.org/alpha/beta',
+                ])
