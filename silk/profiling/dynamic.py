@@ -149,6 +149,18 @@ def _innermost(func):
     return getattr(func, '__func__', func)
 
 
+def _count_decorators(func):
+    """
+    Return the number of functools.wraps() decorators on func, without the ones added by dynamic profiling
+    """
+    count = 0
+    while hasattr(func, '__wrapped__'):
+        if getattr(func, '_silk_dynamic_profiled', None) is not func:
+            count += 1
+        func = func.__wrapped__
+    return count
+
+
 def _inject_context_manager_func(func, start_line, end_line, name):
     """
     injects a context manager into the given function
@@ -231,4 +243,26 @@ def inject_context_manager_func(module, func, start_line, end_line, name):
     if cls:
         setattr(cls, func_name, new_func)
     else:
+        # Only decorators in the function's source are applied again when it is rebuilt. Another one
+        # could be an access check, such as view = login_required(view). A decorator that doesn't use
+        # functools.wraps() is rebuilt instead of the function, without the variables it closes over.
+        if (
+            _count_decorators(new_func) < _count_decorators(func)
+            or _innermost(new_func).__code__.co_freevars != _innermost(func).__code__.co_freevars
+        ):
+            raise ValueError(
+                'Cannot profile lines %d-%d (%s) of function %s, because rebuilding it from its source would '
+                'lose a decorator or the variables of an enclosing function'
+                % (start_line, end_line, name, func_name))
+        # Rebuilding evaluated the default arguments again, with the module's current globals
+        _innermost(new_func).__defaults__ = _innermost(func).__defaults__
+        _innermost(new_func).__kwdefaults__ = _innermost(func).__kwdefaults__
+        # Attributes that were set later can matter too, such as a role that a middleware checks for.
+        # Functions and objects that a decorator in the source sets, such as a cache, must stay the ones
+        # that the rebuilt function uses, so only replace immutable values.
+        skipped = {'__wrapped__', '_silk_dynamic_profiled', '_silk_dynamic_blocks'}
+        immutable = (str, int, float, tuple, frozenset, type, type(None))
+        for key, value in list(vars(func).items()):
+            if key not in skipped and (key not in vars(new_func) or isinstance(value, immutable)):
+                setattr(new_func, key, value)
         setattr(module, func_name, new_func)
