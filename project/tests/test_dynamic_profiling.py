@@ -7,6 +7,7 @@ import silk
 from silk.profiling.dynamic import (
     _get_module,
     _get_parent_module,
+    inject_context_manager_func,
     profile_function_or_method,
 )
 from silk.profiling.profiler import silk_profile
@@ -56,6 +57,21 @@ class MySubclass(MyClass):
 
 def foo():
     pass
+
+
+def lines(calls):
+    calls.append('a')
+    calls.append('b')
+    calls.append('c')
+    calls.append('d')
+
+
+counter = 0
+
+
+def count():
+    global counter
+    counter += 1
 
 
 def source_file_name():
@@ -146,3 +162,60 @@ class TestProfileFunction(TestCase):
                 for _ in range(3):
                     profile_function_or_method('tests.test_dynamic_profiling', 'foo', 'outer')
                 self.assertEqual(self._profile_names(foo), ['inner', 'outer'])
+
+
+class TestInjectContextManager(TestCase):
+    def _run(self, *blocks, repeat=3):
+        """Apply the blocks on several requests, then record the order of lines and profiles."""
+        calls = []
+
+        class Profile:
+            def __init__(self, name, _dynamic):
+                self.name = name
+
+            def __enter__(self):
+                calls.append(f'<{self.name}')
+
+            def __exit__(self, *_):
+                calls.append(f'{self.name}>')
+
+        with patch(f'{__name__}.lines', lines):
+            for _ in range(repeat):
+                for start_line, end_line, name in blocks:
+                    inject_context_manager_func(__name__, 'lines', start_line, end_line, name)
+            with patch('silk.profiling.profiler.silk_profile', Profile):
+                lines(calls)
+        return ' '.join(calls)
+
+    def test_repeated_block_is_injected_once(self):
+        self.assertEqual(self._run((1, 3, 'x')), 'a <x b c x> d')
+
+    def test_separate_blocks(self):
+        self.assertEqual(self._run((1, 2, 'x'), (2, 4, 'y')), 'a <x b x> <y c d y>')
+        self.assertEqual(self._run((2, 4, 'y'), (1, 2, 'x')), 'a <x b x> <y c d y>')
+
+    def test_nested_blocks(self):
+        self.assertEqual(self._run((1, 4, 'x'), (1, 2, 'y')), 'a <x <y b y> c d x>')
+        self.assertEqual(self._run((2, 3, 'y'), (1, 4, 'x')), 'a <x b <y c y> d x>')
+
+    def test_partly_overlapping_blocks(self):
+        for blocks in ([(1, 3, 'x'), (2, 4, 'y')], [(2, 4, 'y'), (1, 3, 'x')]):
+            with self.subTest(blocks=blocks), self.assertRaisesMessage(ValueError, 'partly overlap'):
+                self._run(*blocks)
+
+    def test_function_can_change_a_global(self):
+        with patch(f'{__name__}.count', count), patch(f'{__name__}.counter', 0):
+            inject_context_manager_func(__name__, 'count', 1, 2, 'x')
+            count()
+            self.assertEqual(counter, 1)
+
+    def test_block_and_whole_function(self):
+        with patch(f'{__name__}.lines', lines):
+            for _ in range(3):
+                inject_context_manager_func(__name__, 'lines', 1, 2, 'block')
+                profile_function_or_method(__name__, 'lines', 'whole')
+            dc = mock_data_collector()
+            with patch('silk.profiling.profiler.DataCollector', return_value=dc):
+                lines([])
+        names = [call.args[0]['name'] for call in dc.register_profile.call_args_list]
+        self.assertCountEqual(names, ['block', 'whole'])
