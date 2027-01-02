@@ -126,6 +126,21 @@ def marked():
 marked.required_role = 'admin'
 
 
+def multi_line_strings():
+    name = 'x'
+    plain = """a
+b
+    c"""
+    formatted = f"""{name}
+b"""
+    joined = 'a\
+b'
+    return [
+        plain,
+        formatted, joined,
+    ]
+
+
 counter = 0
 
 
@@ -307,6 +322,18 @@ class TestInjectContextManager(TestCase):
             self.assertEqual(marked.required_role, 'admin')
             self.assertIsNot(marked.cache, original_cache)
             self.assertIs(marked.cache, marked.get_cache())
+
+    def test_multi_line_strings_are_unchanged(self):
+        expected = multi_line_strings()
+        for blocks in ([(1, 12)], [(1, 4), (1, 8)], [(4, 6), (6, 8)]):
+            with self.subTest(blocks=blocks), patch(f'{__name__}.multi_line_strings', multi_line_strings):
+                for start_line, end_line in blocks:
+                    inject_context_manager_func(__name__, 'multi_line_strings', start_line, end_line, 'block')
+                self.assertEqual(multi_line_strings(), expected)
+
+    def test_block_starting_inside_a_string(self):
+        with self.assertRaisesMessage(ValueError, 'Line 2 (block) of function multi_line_strings is not the start'):
+            inject_context_manager_func(__name__, 'multi_line_strings', 2, 4, 'block')
 
     def test_function_can_change_a_global(self):
         with patch(f'{__name__}.count', count), patch(f'{__name__}.counter', 0):

@@ -1,3 +1,4 @@
+import ast
 import inspect
 import logging
 import re
@@ -126,6 +127,17 @@ def _get_source_lines(func):
     return source
 
 
+def _get_continuation_lines(source):
+    """
+    Return the indexes of the lines that start inside an expression, such as a multi-line string
+    """
+    lines = set()
+    for node in ast.walk(ast.parse(''.join(source))):
+        if isinstance(node, ast.expr):
+            lines.update(range(node.lineno, node.end_lineno))
+    return lines
+
+
 def _new_func_from_source(source, func):
     """
     Create new function defined in source that shares its globals with func
@@ -205,13 +217,19 @@ def _inject_context_manager_func(func, start_line, end_line, name):
                 other_start, other_end, other_name, start_line, end_line, name, original.__name__))
     blocks = blocks + [block]
     source = _get_source_lines(original)
+    continuation_lines = _get_continuation_lines(source)
     # Each entry stays at its original line number, and the shortest block goes first so that longer
     # ones can wrap it.
     for start_line, end_line, name in sorted(blocks, key=lambda b: b[1] - b[0]):
         start_line += 1
         end_line += 1
+        if start_line in continuation_lines:
+            raise ValueError('Line %d (%s) of function %s is not the start of a statement' % (
+                start_line - 1, name, original.__name__))
         ws = _get_ws(source[start_line].splitlines()[0])
         for i in range(start_line, end_line):
+            if i in continuation_lines:  # Python doesn't need it, and it would change multi-line strings
+                continue
             try:
                 source[i] = textwrap.indent(source[i], '  ')
             except IndexError:
